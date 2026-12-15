@@ -200,6 +200,8 @@ fn index_page_unix() {
             include_bytes!("data/multicert/example.com/cert.der").as_slice(),
         ))
         .unwrap();
+    #[allow(deprecated)]
+    // https://github.com/mbrubeck/agate/issues/484
     let config = rustls::ClientConfig::builder()
         .with_root_certificates(certs)
         .with_no_client_auth();
@@ -325,6 +327,8 @@ fn percent_encode() {
             include_bytes!("data/multicert/example.com/cert.der").as_slice(),
         ))
         .unwrap();
+    #[allow(deprecated)]
+    // https://github.com/mbrubeck/agate/issues/484
     let config = rustls::ClientConfig::builder()
         .with_root_certificates(certs)
         .with_no_client_auth();
@@ -500,6 +504,8 @@ fn explicit_tls_version() {
     let server = Server::new(&["-3"]);
 
     // try to connect using only TLS 1.2
+    #[allow(deprecated)]
+    // https://github.com/mbrubeck/agate/issues/484
     let config = rustls::ClientConfig::builder_with_protocol_versions(&[&rustls::version::TLS12])
         .with_root_certificates(RootCertStore::empty())
         .with_no_client_auth();
@@ -595,6 +601,8 @@ mod multicert {
                 include_bytes!("data/multicert/example.com/cert.der").as_slice(),
             ))
             .unwrap();
+        #[allow(deprecated)]
+        // https://github.com/mbrubeck/agate/issues/484
         let config = rustls::ClientConfig::builder()
             .with_root_certificates(certs)
             .with_no_client_auth();
@@ -625,6 +633,8 @@ mod multicert {
                 include_bytes!("data/multicert/example.org/cert.der").as_slice(),
             ))
             .unwrap();
+        #[allow(deprecated)]
+        // https://github.com/mbrubeck/agate/issues/484
         let config = rustls::ClientConfig::builder()
             .with_root_certificates(certs)
             .with_no_client_auth();

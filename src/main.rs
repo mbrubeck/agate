@@ -414,8 +414,12 @@ static TLS: LazyLock<TlsAcceptor> = LazyLock::new(acceptor);
 
 fn acceptor() -> TlsAcceptor {
     let config = if ARGS.only_tls13 {
+        #[allow(deprecated)]
+        // https://github.com/mbrubeck/agate/issues/484
         ServerConfig::builder_with_protocol_versions(&[&TLS13])
     } else {
+        #[allow(deprecated)]
+        // https://github.com/mbrubeck/agate/issues/484
         ServerConfig::builder()
     }
     .with_no_client_auth()
