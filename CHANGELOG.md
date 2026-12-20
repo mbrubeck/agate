@@ -9,11 +9,11 @@ Updates to dependencies are not considered notable changes for the purpose of th
 This may lead to no listed changes for a version.
 
 ## [Unreleased]
-* Fixed server panics (visible on FreeBSD) on connection accept errors.
 
 ### Fixed
 * Certificate suffix matching updated to respect label boundaries so that
   a certificate for `example.org` wont be considered valid for `notexample.org`.
+* Fixed server panics (visible on FreeBSD) on connection accept errors.
 
 ## [3.3.25] - 2026-10-23
 Thank you to @Euro20179 for contributing to this release.
