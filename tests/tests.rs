@@ -670,6 +670,8 @@ mod multicert {
                 include_bytes!("data/fallbackcert/cert.der").as_slice(),
             ))
             .unwrap();
+        #[allow(deprecated)]
+        // https://github.com/mbrubeck/agate/issues/484
         let config = rustls::ClientConfig::builder()
             .with_root_certificates(certs)
             .with_no_client_auth();
