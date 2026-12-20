@@ -3,6 +3,7 @@
 mod certificates;
 mod codes;
 mod metadata;
+
 use codes::*;
 use metadata::{FileOptions, PresetMeta};
 
@@ -20,14 +21,12 @@ use {
         net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
         path::{self, Component, Path, PathBuf},
         sync::{Arc, LazyLock},
-        time::Duration,
     },
     tokio::{
         io::{AsyncReadExt, AsyncWriteExt},
         net::{TcpListener, TcpStream},
         runtime::Runtime,
         sync::Mutex,
-        time::sleep,
     },
     tokio_rustls::{
         TlsAcceptor,
@@ -85,7 +84,7 @@ fn main() {
                 listening_unspecified |= addr.ip().is_unspecified();
 
                 handles.push(tokio::spawn(async move {
-                    serve_listener(addr, || listener.accept(), RequestHandle::new, arc).await;
+                    serve_listener(addr, || listener.accept(), RequestHandle::new, arc).await
                 }))
             };
 
@@ -115,12 +114,16 @@ fn main() {
                         RequestHandle::new_unix,
                         arc,
                     )
-                    .await;
+                    .await
                 }))
             };
 
-            futures_util::future::join_all(handles).await;
+            let _ = futures_util::future::try_join_all(handles).await;
         });
+    // the above should run forever if there are no errors,
+    // so if we got here, something must have gone wrong.
+    // signal as much by using a nonzero exit code.
+    std::process::exit(1)
 }
 
 type Result<T = (), E = Box<dyn Error + Send + Sync>> = std::result::Result<T, E>;
@@ -382,14 +385,13 @@ fn check_path(s: String) -> Result<PathBuf, String> {
     }
 }
 
-static ACCEPT_RETRY_DURATION: Duration = Duration::from_secs(1);
-
 async fn serve_listener<S, Peer, Accept, Handle>(
     addr: impl fmt::Display,
     accept: impl Fn() -> Accept,
     new_handle: impl Fn(S, Arc<Mutex<FileOptions>>) -> Handle,
     metadata: Arc<Mutex<FileOptions>>,
-) where
+) -> Result<(), ()>
+where
     S: AsyncReadExt + AsyncWriteExt + CheckHost + Send + Unpin + 'static,
     Accept: Future<Output = io::Result<(S, Peer)>>,
     Handle: Future<Output = Result<RequestHandle<S>, String>> + Send + 'static,
@@ -409,16 +411,8 @@ async fn serve_listener<S, Peer, Accept, Handle>(
                 continue;
             }
             Err(e) => {
-                log::warn!(
-                    "could not accept new connection on {}: {}; retrying in {} second(s)",
-                    addr,
-                    e,
-                    ACCEPT_RETRY_DURATION.as_secs()
-                );
-                // We may have hit a transient error, such as file descriptor exhaustion.
-                // Wait to see if it recovers.
-                sleep(ACCEPT_RETRY_DURATION).await;
-                continue;
+                log::warn!("could not accept new connection on {}: {}", addr, e,);
+                return Err(());
             }
         };
         let handle = new_handle(stream, metadata.clone());
