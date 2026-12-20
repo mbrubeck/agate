@@ -3,6 +3,7 @@
 mod certificates;
 mod codes;
 mod metadata;
+
 use codes::*;
 use metadata::{FileOptions, PresetMeta};
 
@@ -13,9 +14,10 @@ use {
         borrow::Cow,
         error::Error,
         ffi::OsStr,
-        fmt::Write,
+        fmt::{self, Write},
         fs::{self, File},
-        io::Write as _,
+        future::Future,
+        io::{self, ErrorKind, Write as _},
         net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
         path::{self, Component, Path, PathBuf},
         sync::{Arc, LazyLock},
@@ -82,25 +84,7 @@ fn main() {
                 listening_unspecified |= addr.ip().is_unspecified();
 
                 handles.push(tokio::spawn(async move {
-                    log::info!("Started listener on {addr}");
-
-                    loop {
-                        let (stream, _) = listener.accept().await.unwrap_or_else(|e| {
-                            panic!("could not accept new connection on {addr}: {e}")
-                        });
-                        let arc = arc.clone();
-                        tokio::spawn(async {
-                            match RequestHandle::new(stream, arc).await {
-                                Ok(handle) => match handle.handle().await {
-                                    Ok(info) => log::info!("{info}"),
-                                    Err(err) => log::warn!("{err}"),
-                                },
-                                Err(log_line) => {
-                                    log::warn!("{log_line}");
-                                }
-                            }
-                        });
-                    }
+                    serve_listener(addr, || listener.accept(), RequestHandle::new, arc).await
                 }))
             };
 
@@ -124,30 +108,22 @@ fn main() {
                 };
 
                 handles.push(tokio::spawn(async move {
-                    log::info!("Started listener on {}", socketpath.display());
-
-                    loop {
-                        let (stream, _) = listener.accept().await.unwrap_or_else(|e| {
-                            panic!("could not accept new connection on {}: {}", socketpath.display(), e)
-                        });
-                        let arc = arc.clone();
-                        tokio::spawn(async {
-                            match RequestHandle::new_unix(stream, arc).await {
-                                Ok(handle) => match handle.handle().await {
-                                    Ok(info) => log::info!("{info}"),
-                                    Err(err) => log::warn!("{err}"),
-                                },
-                                Err(log_line) => {
-                                    log::warn!("{log_line}");
-                                }
-                            }
-                        });
-                    }
+                    serve_listener(
+                        socketpath.display(),
+                        || listener.accept(),
+                        RequestHandle::new_unix,
+                        arc,
+                    )
+                    .await
                 }))
             };
 
-            futures_util::future::join_all(handles).await;
+            let _ = futures_util::future::try_join_all(handles).await;
         });
+    // the above should run forever if there are no errors,
+    // so if we got here, something must have gone wrong.
+    // signal as much by using a nonzero exit code.
+    std::process::exit(1)
 }
 
 type Result<T = (), E = Box<dyn Error + Send + Sync>> = std::result::Result<T, E>;
@@ -406,6 +382,49 @@ fn check_path(s: String) -> Result<PathBuf, String> {
         Ok(p)
     } else {
         Err(format!("No such file: {p:?}"))
+    }
+}
+
+async fn serve_listener<S, Peer, Accept, Handle>(
+    addr: impl fmt::Display,
+    accept: impl Fn() -> Accept,
+    new_handle: impl Fn(S, Arc<Mutex<FileOptions>>) -> Handle,
+    metadata: Arc<Mutex<FileOptions>>,
+) -> Result<(), ()>
+where
+    S: AsyncReadExt + AsyncWriteExt + CheckHost + Send + Unpin + 'static,
+    Accept: Future<Output = io::Result<(S, Peer)>>,
+    Handle: Future<Output = Result<RequestHandle<S>, String>> + Send + 'static,
+{
+    log::info!("Started listener on {addr}");
+
+    loop {
+        let (stream, _) = match accept().await {
+            Ok(connection) => connection,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    ErrorKind::ConnectionAborted | ErrorKind::Interrupted
+                ) =>
+            {
+                // These errors can be user-induced so we have to ignore them.
+                continue;
+            }
+            Err(e) => {
+                log::warn!("could not accept new connection on {}: {}", addr, e,);
+                return Err(());
+            }
+        };
+        let handle = new_handle(stream, metadata.clone());
+        tokio::spawn(async move {
+            match handle.await {
+                Ok(handle) => match handle.handle().await {
+                    Ok(info) => log::info!("{info}"),
+                    Err(err) => log::warn!("{err}"),
+                },
+                Err(log_line) => log::warn!("{log_line}"),
+            }
+        });
     }
 }
 
