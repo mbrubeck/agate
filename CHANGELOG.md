@@ -9,6 +9,8 @@ Updates to dependencies are not considered notable changes for the purpose of th
 This may lead to no listed changes for a version.
 
 ## [Unreleased]
+* Added a `make install` workflow to install agate, docs, examples, and system-specific configuration in place.
+* Improved the FreeBSD startup script to use `daemon` for proper pid file and log file management, and added newsyslog integration.
 
 ### Fixed
 * Certificate suffix matching updated to respect label boundaries so that
